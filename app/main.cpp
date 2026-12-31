@@ -48,9 +48,27 @@ std::string execute(int argc, char** argv) {
     }
     if (op == "rebuild" && argc == 5)
         return std::to_string(Runtime{}.rebuild(argv[2], {argv[3], number(argv[4])}));
-    if (op == "submit" && argc == 8)
+    if (op == "submit" && argc >= 8 && argc <= 10) {
+        loom::swarm::Schedule schedule;
+        if (argc >= 9)
+            schedule.due_ms = number(argv[8]);
+        if (argc == 10)
+            schedule.deadline_ms = number(argv[9]);
         return Runtime{}.submit(argv[2], argv[3], {argv[4], number(argv[5])},
-                                {argv[6], number(argv[7])}, document());
+                                {argv[6], number(argv[7])}, document(), schedule);
+    }
+    if (op == "drain" && argc == 4)
+        return std::to_string(Runtime{}.drain(argv[2], number(argv[3])));
+    if (op == "advance" && argc == 4)
+        return std::to_string(Runtime{}.advance(argv[2], number(argv[3])));
+    if (op == "cancel" && argc == 4)
+        return Runtime{}.cancel(argv[2], argv[3]) ? "cancelled" : "unchanged";
+    if (op == "availability" && argc == 6) {
+        Runtime{}.set_availability(argv[2], {argv[3], number(argv[4])}, argv[5]);
+        return argv[5];
+    }
+    if (op == "close" && argc == 3)
+        return Runtime{}.close(argv[2]) ? "closed" : "unchanged";
     if (op == "deliver" && argc == 4)
         return Runtime{}.deliver(argv[2], argv[3]);
     if (op == "observe" && argc == 7)
@@ -79,7 +97,8 @@ int main(int argc, char** argv) {
         return std::cout ? 0 : 1;
     } catch (const std::invalid_argument&) {
         std::cerr << "Usage: swarm-lab init | create RUN SEED | join RUN NAME ROLE | "
-                     "rebuild RUN NAME GEN | submit RUN ID FROM GEN TO GEN < file | "
+                     "rebuild RUN NAME GEN | submit RUN ID FROM GEN TO GEN [DUE_MS [DEADLINE_MS]] < file | "
+                     "drain RUN LIMIT | advance RUN MS | cancel RUN ID | availability RUN NAME GEN STATE | close RUN | "
                      "deliver RUN ID | observe RUN NAME GEN AFTER LIMIT | grant RUN NAME GEN ID | "
                      "read/revoke RUN NAME GEN ID REF | report RUN\n";
         return 2;

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace loom::swarm {
@@ -14,6 +15,12 @@ namespace loom::swarm {
 struct Address {
     std::string name;
     std::int64_t generation;
+};
+
+/** @brief 相对于实验原点的毫秒时刻。未提供截止时刻时不自动超时。 */
+struct Schedule {
+    std::int64_t due_ms = 0;
+    std::optional<std::int64_t> deadline_ms;
 };
 
 /**
@@ -49,13 +56,24 @@ public:
      * @return 轨迹中的判定名。相同编号配不同内容为 conflict，不覆盖原件。
      */
     std::string submit(const std::string& run, const std::string& id, const Address& from,
-                       const Address& to, const std::string& document);
+                       const Address& to, const std::string& document, Schedule schedule = {});
 
     /**
      * @brief 从信箱领取指定输入，消费、改状态与登记回复一次提交。
      * @return 本次判定。请求成功时回复号为原编号加上 :reply。
      */
     std::string deliver(const std::string& run, const std::string& id);
+
+    /** @brief 独立执行进程排空最多 limit 个到期消息。每次领取单独提交，返回处理数。 */
+    std::size_t drain(const std::string& run, std::int64_t limit);
+    /** @brief 单调推进虚拟时钟并处理截止事件，返回进入超时终态的消息数。 */
+    std::size_t advance(const std::string& run, std::int64_t clock_ms);
+    /** @brief 按原请求号取消尚未生效的请求或回复。已经终结时返回 false。 */
+    bool cancel(const std::string& run, const std::string& request);
+    /** @brief 切换指定代次的 active、paused 或 retired 状态，退役不可逆。 */
+    void set_availability(const std::string& run, const Address& member, const std::string& state);
+    /** @brief 取消所有在途消息、收回引用并关闭运行。重复关闭返回 false。 */
+    bool close(const std::string& run);
 
     /** @brief 由可信控制端为请求的当前参与者授权。重复授权返回仍有效的引用号。 */
     std::int64_t grant(const std::string& run, const Address& member, const std::string& request);

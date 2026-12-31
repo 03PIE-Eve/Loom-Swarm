@@ -14,7 +14,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/schema.sql)
 file(READ src/schema.sql SWARM_SCHEMA)
 configure_file(src/schema.hpp.in generated/schema.hpp @ONLY)
 
-add_library(loom_swarm STATIC src/store.cpp src/runtime.cpp src/observation.cpp)
+add_library(loom_swarm STATIC src/store.cpp src/runtime.cpp src/observation.cpp src/scheduler.cpp)
 add_library(LoomSwarm::Runtime ALIAS loom_swarm)
 target_compile_features(loom_swarm PUBLIC cxx_std_17)
 target_include_directories(loom_swarm PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -33,7 +33,7 @@ endforeach()
 include(CTest)
 if(BUILD_TESTING)
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
-    foreach(suite roundtrip observation)
+    foreach(suite roundtrip observation scheduler)
         add_test(NAME swarm.${suite}
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/${suite}.py"
                     "$<TARGET_FILE:swarm-lab>" "${CMAKE_CURRENT_BINARY_DIR}/evidence")
