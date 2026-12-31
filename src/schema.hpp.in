@@ -1,0 +1,8 @@
+/** @file
+ * @brief 将首版模式嵌入构建，运行时不从当前工作目录加载 SQL。
+ */
+#pragma once
+
+namespace loom::swarm::detail {
+inline constexpr auto schema = R"swarm_schema(@SWARM_SCHEMA@)swarm_schema";
+}

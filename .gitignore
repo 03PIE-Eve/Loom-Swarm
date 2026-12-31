@@ -1,0 +1,9 @@
+/build/
+/out/
+__pycache__/
+*.py[cod]
+.env
+*.log
+.pgpass
+.pg_service.conf
+CMakeUserPresets.json
