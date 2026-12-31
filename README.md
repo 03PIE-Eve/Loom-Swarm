@@ -55,6 +55,28 @@ ref=$("$lab" grant trial-1 B 1 m)
 
 本版使用新的实验模式。请在新的数据库运行，打开旧模式将报错，不自动覆盖旧实验。原始五份轨迹的摘要保留在[首批复验](docs/roundtrip.md)。另有 `observation.json` 和 `revocation.json`，分别核对分段补读与权限变化。
 
+## 控制虚拟时钟与调度
+
+时间以实验开始后的绝对毫秒数表示。提交与执行可以由不同进程完成。运行时不读取机器时钟。以下步骤使用另一个运行，在 10 毫秒时只处理请求，把回复留在队列中。时钟推进到截止时刻 20 后，回复将超时。
+
+```sh
+"$lab" create clock 7301
+"$lab" join clock A coordinator
+"$lab" join clock B counter
+printf 'one two' | "$lab" submit clock doc A 1 B 1 10 20
+"$lab" advance clock 10
+"$lab" drain clock 1
+"$lab" advance clock 20
+"$lab" report clock
+"$lab" close clock
+```
+
+- `drain RUN LIMIT` 按就绪时刻和消息号处理最多 1 至 1024 条，每项独立提交。返回本次处理数，零表示当前无可处理消息，可能仍有暂停或未到期的输入。
+- `availability RUN NAME GEN paused` 暂停接收，换成 `active` 恢复。换成 `retired` 则终止关联待办并撤回旧引用，成员不能再次激活。
+- `cancel RUN ID` 使用原请求号，会定位到仍待处理的请求或回复。关闭运行后只能查询。详见[时钟和终态](docs/adr/0003-scheduling.md)。
+
+测试另外保存 `availability.json`、`deadlines.json` 和 `shutdown.json`。并发竞争用例允许先后顺序变化，单独检查终态与计数，没有把非确定的竞态顺序写进固定样本。
+
 ## 仓库边界
 
 本仓维护研究运行时、实验运行器、研究 SDK 和基准策略。拟在 P3-08 通过独立的 Loom-Swarm-Adapter 插件接入业务服务。运行状态归研究侧所有，常规会话与历史仍由 Loom AI Session 管理。现阶段不提供桌面插件。

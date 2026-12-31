@@ -17,7 +17,7 @@ void check_text(std::initializer_list<std::string_view> values) {
 
 void lock_run(pqxx::work& tx, const std::string& run) {
     check_text({run});
-    tx.exec_params1("SELECT run_id FROM loom_swarm.runs WHERE run_id = $1 FOR UPDATE", run);
+    tx.exec_params1("SELECT run_id FROM loom_swarm.runs WHERE run_id = $1 AND NOT closed FOR UPDATE", run);
 }
 
 std::int64_t record(pqxx::work& tx, const std::string& run, const std::string& outcome,
@@ -26,11 +26,11 @@ std::int64_t record(pqxx::work& tx, const std::string& run, const std::string& o
     const auto row = tx.exec_params1(R"sql(
         WITH step AS (
             UPDATE loom_swarm.runs SET cursor = cursor + 1 WHERE run_id = $1
-            RETURNING run_id, cursor
+            RETURNING run_id, cursor, clock_ms
         )
-        INSERT INTO loom_swarm.events(run_id, seq, outcome, actor, generation, revision, message, attempt)
+        INSERT INTO loom_swarm.events(run_id, seq, outcome, actor, generation, revision, message, attempt, clock_ms)
         SELECT s.run_id, s.cursor, $2, nullif($3,''), m.generation, m.revision, nullif($4,''),
-               nullif($5,'')::jsonb
+               nullif($5,'')::jsonb, s.clock_ms
           FROM step s LEFT JOIN loom_swarm.members m ON m.run_id = s.run_id AND m.name = $3
         RETURNING seq
     )sql", run, outcome, actor, message, attempt);
@@ -46,7 +46,7 @@ Runtime::Impl::Impl(const std::string& connection, bool install) : db(connection
         if (!tx.exec1("SELECT to_regnamespace('loom_swarm') IS NOT NULL")[0].as<bool>())
             tx.exec(detail::schema);
     }
-    if (tx.exec1("SELECT version FROM loom_swarm.schema_version")[0].as<int>() != 2)
+    if (tx.exec1("SELECT version FROM loom_swarm.schema_version")[0].as<int>() != 3)
         throw std::runtime_error("unexpected schema");
     tx.commit();
 }

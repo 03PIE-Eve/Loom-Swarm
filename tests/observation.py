@@ -21,7 +21,7 @@ class Observation(SwarmCase):
         for event in out["events"]:
             self.assertLess(previous, event["seq"])
             previous = event["seq"]
-            self.assertFalse(set(event) - {"seq", "message", "outcome", "reference"})
+            self.assertFalse(set(event) - {"seq", "message", "outcome", "reference", "clock_ms"})
         self.assertEqual(previous, out["cursor"])
         return out
 

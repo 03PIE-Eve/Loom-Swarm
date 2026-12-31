@@ -1,8 +1,10 @@
 # P3-01 至 03 · 首批复验
 
+本页保留 [0.1.0 研究预览](https://github.com/03PIE-Eve/Loom-Swarm/releases/tag/v0.1.0) 的轨迹格式和摘要。后续版本增加虚拟时钟等字段时按本版实际制品对账。
+
 2026-12-31，使用本仓 0.1.0 源码，WSL2 Ubuntu 24.04、GCC 13.3、CMake 3.28.3、Ninja 1.11.1、Python 3.12、libpqxx 7.8.1 和 PostgreSQL 16.16。源码提交以 [PR](https://github.com/03PIE-Eve/Loom-Swarm/pulls?q=is%3Apr+head%3A03pie%2Fpostgres-roundtrip) 和对应 CI 的检出版本为准。
 
-使用 [README 中的命令](../README.md#重跑首批实验) 分别构建 Debug 与 Release。配置、编译和测试退出码均为 0。Release 从干净目录重建。确认连接的数据库启用了 fsync、同步提交和完整页写入。运行时直接链接 libpqxx，不加载 Loom 或 Qt。
+使用 [原版 README 中的命令](https://github.com/03PIE-Eve/Loom-Swarm/blob/v0.1.0/README.md#重跑首批实验) 分别构建 Debug 与 Release。配置、编译和测试退出码均为 0。Release 从干净目录重建。确认连接的数据库启用了 fsync、同步提交和完整页写入。运行时直接链接 libpqxx，不加载 Loom 或 Qt。
 
 | 验证 | 操作和判据 |
 | --- | --- |

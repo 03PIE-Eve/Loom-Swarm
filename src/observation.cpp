@@ -18,7 +18,7 @@ std::int64_t Runtime::grant(const std::string& run, const Address& member,
         JOIN loom_swarm.members m ON x.run_id = m.run_id AND m.name = $2 AND m.generation = $3
         LEFT JOIN loom_swarm.artifact_access a
           ON a.run_id = x.run_id AND a.request = x.id AND a.reader = m.name
-        WHERE x.run_id = $1 AND x.id = $4 AND x.cause IS NULL
+        WHERE x.run_id = $1 AND x.id = $4 AND x.cause IS NULL AND m.availability <> 'retired'
           AND ((x.sender = m.name AND x.sender_generation = m.generation)
             OR (x.recipient = m.name AND x.recipient_generation = m.generation))
     )sql", run, member.name, member.generation, request);
@@ -75,11 +75,12 @@ std::string Runtime::observe(const std::string& run, const Address& member, std:
     // 在一次查询内取得快照、可见事件和仍然有效的引用。对外逐字段列举，禁止直接输出 events 行。
     const auto page = tx.exec_params1(R"sql(
         WITH viewer AS (
-            SELECT m.run_id, m.name, m.role, m.generation, m.revision, m.handled, m.actions, m.phase
+            SELECT m.run_id, m.name, m.role, m.generation, m.revision, m.handled,
+                   m.actions, m.phase, r.clock_ms
             FROM loom_swarm.snapshots m JOIN loom_swarm.runs r USING (run_id)
             WHERE m.run_id = $1 AND m.name = $2 AND m.generation = $3 AND $4 <= r.cursor
         ), visible AS (
-            SELECT e.seq, e.outcome, e.message, a.reference
+            SELECT e.seq, e.outcome, e.message, e.clock_ms, a.reference
             FROM viewer v JOIN loom_swarm.events e USING (run_id)
             LEFT JOIN loom_swarm.messages x ON x.run_id=e.run_id AND x.id=e.message
             LEFT JOIN loom_swarm.artifact_access a ON a.run_id=e.run_id AND a.reference=e.seq
@@ -91,7 +92,8 @@ std::string Runtime::observe(const std::string& run, const Address& member, std:
                     ((x.sender=v.name AND x.sender_generation=v.generation) OR
                      (x.recipient=v.name AND x.recipient_generation=v.generation))
                     AND ((e.actor=v.name AND e.generation=v.generation)
-                         OR e.outcome IN ('submitted','counted','accepted'))
+                         OR e.outcome IN ('submitted','counted','accepted',
+                                          'cancelled','timed_out','retired'))
                 )
             )
             ORDER BY e.seq LIMIT $5

@@ -1,11 +1,13 @@
 -- 独立研究库的首版模式。运行号必须进入每个成员、消息和事件的关联键。
 CREATE SCHEMA loom_swarm;
-CREATE VIEW loom_swarm.schema_version AS SELECT 2 AS version;
+CREATE VIEW loom_swarm.schema_version AS SELECT 3 AS version;
 
 CREATE TABLE loom_swarm.runs (
     run_id text PRIMARY KEY CHECK (run_id COLLATE "C" ~ '^[[:alnum:]_.-]{1,64}$'),
     seed bigint NOT NULL,
-    cursor bigint NOT NULL DEFAULT 0
+    cursor bigint NOT NULL DEFAULT 0,
+    clock_ms bigint NOT NULL DEFAULT 0 CHECK (clock_ms >= 0),
+    closed boolean NOT NULL DEFAULT false
 );
 
 CREATE TABLE loom_swarm.members (
@@ -14,6 +16,7 @@ CREATE TABLE loom_swarm.members (
     role text NOT NULL CHECK (role IN ('coordinator','counter')),
     generation bigint NOT NULL DEFAULT 1,
     revision bigint NOT NULL DEFAULT 0,
+    availability text NOT NULL DEFAULT 'active' CHECK (availability IN ('active','paused','retired')),
     handled bigint NOT NULL DEFAULT 0,
     PRIMARY KEY (run_id, name)
 );
@@ -30,7 +33,10 @@ CREATE TABLE loom_swarm.messages (
     document text,
     words bigint,
     bytes bigint,
-    state text NOT NULL DEFAULT 'ready' CHECK (state IN ('ready','consumed','rejected')),
+    due_ms bigint NOT NULL DEFAULT 0 CHECK (due_ms >= 0),
+    deadline_ms bigint CHECK (deadline_ms > due_ms),
+    state text NOT NULL DEFAULT 'ready'
+        CHECK (state IN ('ready','consumed','rejected','cancelled','retired','timed_out')),
     PRIMARY KEY (run_id, id),
     UNIQUE (run_id, cause),
     FOREIGN KEY (run_id, cause) REFERENCES loom_swarm.messages (run_id, id),
@@ -52,6 +58,7 @@ CREATE TABLE loom_swarm.events (
     run_id text NOT NULL REFERENCES loom_swarm.runs,
     seq bigint NOT NULL,
     outcome text NOT NULL,
+    clock_ms bigint NOT NULL,
     actor text,
     generation bigint,
     revision bigint,
@@ -79,20 +86,42 @@ CREATE TABLE loom_swarm.artifact_access (
 -- 原文不会进入操作员报告。请求按 UTF-8 字节取摘要，结果按「词数/字节数」取摘要。
 CREATE VIEW loom_swarm.envelopes AS
 SELECT run_id, id, cause, sender, sender_generation, recipient, recipient_generation, state,
+       due_ms, deadline_ms,
        encode(sha256(convert_to(coalesce(document, words::text || '/' || bytes::text), 'UTF8')), 'hex') AS digest,
        CASE WHEN cause IS NOT NULL AND state = 'consumed'
             THEN jsonb_build_object('words', words, 'bytes', bytes) END AS result
 FROM loom_swarm.messages;
 
+-- 直接从信箱判断可调度性，不向队列复制正文或私有状态。
+CREATE UNIQUE INDEX one_pending_per_request ON loom_swarm.messages(run_id, (coalesce(cause, id)))
+    WHERE state='ready';
+CREATE INDEX pending_messages ON loom_swarm.messages(run_id, due_ms, id) WHERE state='ready';
+CREATE VIEW loom_swarm.pending AS
+SELECT x.run_id, x.id, x.due_ms,
+       CASE WHEN x.recipient_generation <> b.generation THEN 'stale_recipient'
+            WHEN x.sender_generation <> a.generation THEN 'stale_sender'
+            WHEN x.due_ms > r.clock_ms THEN 'scheduled'
+            WHEN b.availability = 'paused' THEN 'paused'
+            ELSE 'ready' END AS disposition
+FROM loom_swarm.messages x
+JOIN loom_swarm.runs r ON x.run_id=r.run_id
+JOIN loom_swarm.members a ON x.run_id=a.run_id AND x.sender=a.name
+JOIN loom_swarm.members b ON x.run_id=b.run_id AND x.recipient=b.name
+WHERE x.state='ready';
+
 CREATE VIEW loom_swarm.snapshots AS
 SELECT m.run_id, m.name, m.role, m.generation, m.revision, m.handled,
-       CASE WHEN m.role = 'coordinator' THEN ARRAY['submit','receive']
+       CASE WHEN r.closed OR m.availability <> 'active' THEN ARRAY[]::text[]
+            WHEN m.role = 'coordinator' THEN ARRAY['submit','receive']
             ELSE ARRAY['count','reply'] END AS actions,
-       CASE WHEN EXISTS (
-           SELECT FROM loom_swarm.messages x WHERE x.run_id = m.run_id AND x.recipient = m.name
-             AND x.recipient_generation = m.generation AND x.state = 'ready'
-       ) THEN 'ready' WHEN EXISTS (
-           SELECT FROM loom_swarm.messages x WHERE x.run_id = m.run_id AND x.sender = m.name
-             AND x.sender_generation = m.generation AND x.state = 'ready' AND x.cause IS NULL
-       ) THEN 'waiting' ELSE 'idle' END AS phase
-FROM loom_swarm.members m;
+       CASE WHEN r.closed THEN 'closed'
+            WHEN m.availability <> 'active' THEN m.availability
+            WHEN EXISTS (
+                SELECT FROM loom_swarm.pending p JOIN loom_swarm.messages x USING (run_id,id)
+                 WHERE p.run_id=m.run_id AND x.recipient=m.name AND p.disposition='ready'
+            ) THEN 'ready' WHEN EXISTS (
+                SELECT FROM loom_swarm.messages x WHERE x.run_id=m.run_id AND x.state='ready'
+                 AND ((x.sender=m.name AND x.sender_generation=m.generation AND x.cause IS NULL)
+                   OR (x.recipient=m.name AND x.recipient_generation=m.generation AND x.cause IS NOT NULL))
+            ) THEN 'waiting' ELSE 'idle' END AS phase
+FROM loom_swarm.members m JOIN loom_swarm.runs r USING (run_id);
