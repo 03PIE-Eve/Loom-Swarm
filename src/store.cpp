@@ -46,7 +46,7 @@ Runtime::Impl::Impl(const std::string& connection, bool install) : db(connection
         if (!tx.exec1("SELECT to_regnamespace('loom_swarm') IS NOT NULL")[0].as<bool>())
             tx.exec(detail::schema);
     }
-    if (tx.exec1("SELECT version FROM loom_swarm.schema_version")[0].as<int>() != 4)
+    if (tx.exec1("SELECT version FROM loom_swarm.schema_version")[0].as<int>() != 5)
         throw std::runtime_error("unexpected schema");
     tx.commit();
 }

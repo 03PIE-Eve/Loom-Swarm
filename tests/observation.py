@@ -4,7 +4,7 @@ import json
 import sys
 import unittest
 
-from support import SwarmCase
+from support import SwarmCase, TEXT
 
 
 class Observation(SwarmCase):
@@ -21,7 +21,7 @@ class Observation(SwarmCase):
         for event in out["events"]:
             self.assertLess(previous, event["seq"])
             previous = event["seq"]
-            self.assertFalse(set(event) - {"seq", "message", "outcome", "reference", "clock_ms"})
+            self.assertFalse(set(event) - {"seq", "message", "outcome", "reference", "clock_ms", "result"})
         self.assertEqual(previous, out["cursor"])
         return out
 
@@ -39,6 +39,9 @@ class Observation(SwarmCase):
         before = self.report(run)
         a, b = self.page(run, "A"), self.page(run, "B")
         self.assertNotEqual(a["member"]["actions"], b["member"]["actions"])
+        self.assertEqual([e["result"] for e in a["events"] if "result" in e],
+                         [{"words": 4, "bytes": len(TEXT)}])
+        self.assertFalse(any("result" in e for e in b["events"]))
         self.assertIn("hidden", json.dumps(a))
         self.assertNotIn("hidden", json.dumps(b))
         self.assertNotIn("visible", json.dumps(self.page(run, "C")))
@@ -55,6 +58,8 @@ class Observation(SwarmCase):
         for after, size in [(-1, 1), (9999, 1), (0, 0), (0, 65)]:
             self.step("observe", run, "B", 1, after, size, fails=True)
         self.save("observation", {"a": a, "b": b, "recovered": seen})
+        self.step("rebuild", run, "A", 1)
+        self.assertNotIn("result", json.dumps(self.page(run, "A", generation=2)))
 
     def test_revoke(self):
         """正文仅随有效授权交付。重新授权不能使旧引用、旧撤权再次生效。"""

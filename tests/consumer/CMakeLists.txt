@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.21)
+project(ExternalStudy LANGUAGES CXX)
+find_package(LoomSwarm 0.4 CONFIG REQUIRED COMPONENTS Study)
+add_executable(consumer main.cpp)
+target_link_libraries(consumer PRIVATE LoomSwarm::Study)
+if(MSVC)
+    target_compile_options(consumer PRIVATE /utf-8)
+endif()

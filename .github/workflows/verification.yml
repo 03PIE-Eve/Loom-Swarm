@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y cmake g++ ninja-build pkg-config \
-            libpqxx-dev postgresql-16 postgresql-client-16
+            libpqxx-dev postgresql-16 postgresql-client-16 nlohmann-json3-dev libssl-dev
           echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
       - name: Run both presets against private clusters
         run: |

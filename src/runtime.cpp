@@ -95,8 +95,8 @@ std::string Runtime::submit(const std::string& run, const std::string& id, const
                a.availability AS source, b.availability AS target, r.clock_ms
           FROM loom_swarm.members a JOIN loom_swarm.members b USING (run_id)
           JOIN loom_swarm.runs r USING (run_id)
-         WHERE a.run_id = $1 AND a.name = $2 AND a.role = 'coordinator'
-           AND b.name = $4 AND b.role = 'counter'
+         WHERE a.run_id = $1 AND a.name = $2 AND a.role IN ('coordinator','peer')
+           AND b.name = $4 AND b.role IN ('counter','peer') AND a.name <> b.name
     )sql", run, from.name, from.generation, to.name, to.generation);
     if (!binding[0].as<bool>() || !binding[1].as<bool>())
         return reject(binding[0].as<bool>() ? "stale_recipient" : "stale_sender");
