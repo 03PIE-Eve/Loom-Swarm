@@ -23,4 +23,12 @@ std::string run_study(Runtime& runtime, const Strategy& strategy, const std::str
                       std::int64_t seed, const std::string& run,
                       const std::filesystem::path& approved_directory = {});
 
+/**
+ * @brief 根据同一清单和策略重放一轮，原始响应和回执来自记录。
+ *
+ * @return 复算报告。记录漂移或缺失抛出异常，不返回部分成功。内置策略回放只读内存。
+ */
+std::string replay_study(const Strategy& strategy, const std::string& manifest,
+                         const std::string& record);
+
 } // namespace loom::swarm

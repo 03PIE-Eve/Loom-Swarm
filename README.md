@@ -20,7 +20,7 @@ ls build/release/evidence
 
 ## 对照实验和研究 SDK
 
-见 [EXP-01 使用说明与逐轮结果](docs/study.md)。`swarm-study` 从固定清单中选择一个种子并运行一种策略。默认不写导出文件。研究者可通过 [C++ 策略接口](include/loom/swarm/strategy.hpp) 替换分工算法。使用 `cmake --install build/release --prefix <目录>` 安装 SDK。
+见 [对照实验与离线回放](docs/study.md)。`swarm-study` 从固定清单中选择一个种子并运行一种策略。默认不写导出文件。`swarm-replay` 从清单、策略和已保存的响应离线复算，拒绝缺失或漂移的记录。研究者可通过 [C++ 策略接口](include/loom/swarm/strategy.hpp) 替换分工算法。使用 `cmake --install build/release --prefix <目录>` 安装 SDK。
 
 只需信箱和动作账本时，使用 `cmake --preset release -B build/core -DLOOM_SWARM_STUDIES=OFF`，再执行 `cmake --build build/core`。这个配置不构建实验运行器，也不需要 JSON 库或 OpenSSL 开发包。
 

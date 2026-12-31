@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y cmake g++ ninja-build pkg-config \
-            libpqxx-dev postgresql-16 postgresql-client-16 nlohmann-json3-dev libssl-dev
+            libpqxx-dev postgresql-16 postgresql-client-16 nlohmann-json3-dev libssl-dev strace
           echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
       - name: Run both presets against private clusters
         run: |
@@ -35,6 +35,7 @@ jobs:
             ctest --preset "$preset" --verbose
           done
           diff -ru build/debug/evidence build/release/evidence
+          python3 -B tests/trace_replay.py build/release/swarm-replay experiments/documents.json build/release/evidence
           (cd build/release/evidence && sha256sum *.json)
       - name: Save reproducible traces
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
