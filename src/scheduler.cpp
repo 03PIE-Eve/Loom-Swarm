@@ -66,6 +66,7 @@ void Runtime::set_availability(const std::string& run, const Address& member,
     record(tx, run, state, member.name);
     if (state == "retired") {
         finish(tx, run, "retired", member.name);
+        cancel_pending(tx, run, member.name);
         tx.exec_params0("DELETE FROM loom_swarm.artifact_access WHERE run_id=$1 AND reader=$2",
                         run, member.name);
     }
@@ -80,6 +81,13 @@ bool Runtime::close(const std::string& run) {
     )sql", run);
     if (closed.empty())
         return false;
+    // 上面的更新取得运行锁。用下一条语句的新快照检查外部派发，避免漏掉并发提交。
+    if (!tx.exec_params(R"sql(
+        SELECT FROM loom_swarm.actions
+        WHERE run_id=$1 AND state IN ('dispatched','uncertain') LIMIT 1
+    )sql", run).empty())
+        throw std::runtime_error("external action requires reconciliation");
+    cancel_pending(tx, run);
     finish(tx, run, "cancelled");
     tx.exec_params0("DELETE FROM loom_swarm.artifact_access WHERE run_id=$1", run);
     record(tx, run, "closed");

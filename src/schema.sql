@@ -1,10 +1,11 @@
 -- 独立研究库的首版模式。运行号必须进入每个成员、消息和事件的关联键。
 CREATE SCHEMA loom_swarm;
-CREATE VIEW loom_swarm.schema_version AS SELECT 3 AS version;
+CREATE VIEW loom_swarm.schema_version AS SELECT 4 AS version;
 
 CREATE TABLE loom_swarm.runs (
     run_id text PRIMARY KEY CHECK (run_id COLLATE "C" ~ '^[[:alnum:]_.-]{1,64}$'),
     seed bigint NOT NULL,
+    budget bigint NOT NULL CHECK (budget >= 0),
     cursor bigint NOT NULL DEFAULT 0,
     clock_ms bigint NOT NULL DEFAULT 0 CHECK (clock_ms >= 0),
     closed boolean NOT NULL DEFAULT false
@@ -125,3 +126,42 @@ SELECT m.run_id, m.name, m.role, m.generation, m.revision, m.handled,
                    OR (x.recipient=m.name AND x.recipient_generation=m.generation AND x.cause IS NOT NULL))
             ) THEN 'waiting' ELSE 'idle' END AS phase
 FROM loom_swarm.members m JOIN loom_swarm.runs r USING (run_id);
+
+-- 申请本身和每次结算都只存一份。费用上限使用实验内定义的整数单位。
+CREATE TABLE loom_swarm.actions (
+    run_id text NOT NULL,
+    id text NOT NULL CHECK (id COLLATE "C" ~ '^[[:alnum:]_.-]{1,64}$'),
+    call_id text GENERATED ALWAYS AS (run_id || '/' || id) STORED,
+    actor text NOT NULL,
+    generation bigint NOT NULL CHECK (generation > 0),
+    provider text NOT NULL CHECK (provider COLLATE "C" ~ '^[[:alnum:]_.-]{1,64}$'),
+    scope text NOT NULL CHECK (scope COLLATE "C" ~ '^[[:alnum:]_.-]{1,64}$'),
+    input text NOT NULL CHECK (octet_length(input) <= 65536),
+    ceiling bigint NOT NULL CHECK (ceiling >= 0),
+    state text NOT NULL DEFAULT 'proposed'
+        CHECK (state IN ('proposed','reserved','claimed','dispatched','uncertain',
+                         'settled','failed','revoked','cancelled')),
+    version bigint NOT NULL DEFAULT 0 CHECK (version >= 0),
+    reason text,
+    receipt text CHECK (receipt COLLATE "C" ~ '^[[:alnum:]_.-]{1,128}$'),
+    applied boolean,
+    cost bigint CHECK (cost BETWEEN 0 AND ceiling),
+    PRIMARY KEY (run_id, id),
+    FOREIGN KEY (run_id, actor) REFERENCES loom_swarm.members,
+    CHECK ((state IN ('dispatched','uncertain')) = (reason IS NOT NULL)),
+    CHECK ((receipt IS NOT NULL) = (applied IS NOT NULL)),
+    CHECK (receipt IS NULL OR state IN ('uncertain','settled','failed')),
+    CHECK ((state IN ('settled','failed')) = (cost IS NOT NULL)),
+    CHECK (cost IS NULL OR (receipt IS NOT NULL AND applied = (state='settled'))),
+    CHECK (version > 0 OR state IN ('proposed','reserved','cancelled','revoked'))
+);
+
+CREATE VIEW loom_swarm.accounts AS
+SELECT r.run_id, r.budget, balance.held, balance.spent,
+       r.budget - balance.held - balance.spent AS available
+FROM loom_swarm.runs r CROSS JOIN LATERAL (
+    SELECT coalesce(sum(a.ceiling) FILTER (
+               WHERE a.state IN ('reserved','claimed','dispatched','uncertain')), 0) AS held,
+           coalesce(sum(a.cost), 0) AS spent
+    FROM loom_swarm.actions a WHERE a.run_id=r.run_id
+) balance;
