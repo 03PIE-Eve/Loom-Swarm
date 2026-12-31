@@ -3,22 +3,14 @@
  */
 #include <loom/swarm/runtime.hpp>
 
-#include <charconv>
+#include "options.hpp"
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
 
 namespace {
 
-/** @brief 严格读取种子或代次，拒绝溢出和尾随字符。 */
-std::int64_t number(std::string_view text) {
-    std::int64_t result = 0;
-    const auto end = text.data() + text.size();
-    const auto parsed = std::from_chars(text.data(), end, result);
-    if (parsed.ec != std::errc{} || parsed.ptr != end)
-        throw std::invalid_argument("number");
-    return result;
-}
+using loom::swarm::cli::number;
 
 /** @brief 读取受限的合成文本，多读一字节用于区分恰好到达上限和溢出。 */
 std::string document() {

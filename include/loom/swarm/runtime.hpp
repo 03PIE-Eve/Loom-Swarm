@@ -46,7 +46,7 @@ public:
     static void initialize(const std::string& connection = {});
     /** @brief 建立独立运行。运行号不能重用，种子仅作为实验输入。预算使用整数单位，默认零。 */
     void create(const std::string& run, std::int64_t seed, std::int64_t budget = 0);
-    /** @brief 注册 coordinator 或 counter，初代为 1。 */
+    /** @brief 注册 coordinator、counter 或兼具两种角色的 peer，初代为 1。 */
     void join(const std::string& run, const std::string& name, const std::string& role);
     /** @brief 只重建指定的当前代，保留已经提交的私有计数。 */
     std::int64_t rebuild(const std::string& run, const Address& current);
@@ -83,7 +83,7 @@ public:
     /** @brief 以授权号和完整地址取回原文。越权、重建或撤权后查询失败。 */
     std::string read(const std::string& run, const Address& member, const std::string& request,
                      std::int64_t reference);
-    /** @brief 只读本代成员快照和游标之后最多 64 条获准事件，重复查询不确认或消费事件。 */
+    /** @brief 只读本代快照和至多 64 条可见事件。已接受的数值结果仅向相应的原请求者提供。 */
     std::string observe(const std::string& run, const Address& member, std::int64_t after,
                         std::int64_t limit = 64);
 

@@ -80,9 +80,11 @@ std::string Runtime::observe(const std::string& run, const Address& member, std:
             FROM loom_swarm.snapshots m JOIN loom_swarm.runs r USING (run_id)
             WHERE m.run_id = $1 AND m.name = $2 AND m.generation = $3 AND $4 <= r.cursor
         ), visible AS (
-            SELECT e.seq, e.outcome, e.message, e.clock_ms, a.reference
+            SELECT e.seq, e.outcome, e.message, e.clock_ms, a.reference,
+                   CASE WHEN e.outcome='accepted' AND e.actor=v.name AND e.generation=v.generation
+                        THEN x.result END AS result
             FROM viewer v JOIN loom_swarm.events e USING (run_id)
-            LEFT JOIN loom_swarm.messages x ON x.run_id=e.run_id AND x.id=e.message
+            LEFT JOIN loom_swarm.envelopes x ON x.run_id=e.run_id AND x.id=e.message
             LEFT JOIN loom_swarm.artifact_access a ON a.run_id=e.run_id AND a.reference=e.seq
                   AND a.reader=v.name AND a.generation=v.generation
             WHERE e.seq > $4 AND (

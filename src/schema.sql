@@ -1,6 +1,6 @@
 -- 独立研究库的首版模式。运行号必须进入每个成员、消息和事件的关联键。
 CREATE SCHEMA loom_swarm;
-CREATE VIEW loom_swarm.schema_version AS SELECT 4 AS version;
+CREATE VIEW loom_swarm.schema_version AS SELECT 5 AS version;
 
 CREATE TABLE loom_swarm.runs (
     run_id text PRIMARY KEY CHECK (run_id COLLATE "C" ~ '^[[:alnum:]_.-]{1,64}$'),
@@ -14,7 +14,7 @@ CREATE TABLE loom_swarm.runs (
 CREATE TABLE loom_swarm.members (
     run_id text NOT NULL REFERENCES loom_swarm.runs,
     name text NOT NULL CHECK (name COLLATE "C" ~ '^[[:alnum:]_.-]{1,64}$'),
-    role text NOT NULL CHECK (role IN ('coordinator','counter')),
+    role text NOT NULL CHECK (role IN ('coordinator','counter','peer')),
     generation bigint NOT NULL DEFAULT 1,
     revision bigint NOT NULL DEFAULT 0,
     availability text NOT NULL DEFAULT 'active' CHECK (availability IN ('active','paused','retired')),
@@ -113,6 +113,7 @@ WHERE x.state='ready';
 CREATE VIEW loom_swarm.snapshots AS
 SELECT m.run_id, m.name, m.role, m.generation, m.revision, m.handled,
        CASE WHEN r.closed OR m.availability <> 'active' THEN ARRAY[]::text[]
+            WHEN m.role = 'peer' THEN ARRAY['submit','receive','count','reply']
             WHEN m.role = 'coordinator' THEN ARRAY['submit','receive']
             ELSE ARRAY['count','reply'] END AS actions,
        CASE WHEN r.closed THEN 'closed'

@@ -6,7 +6,7 @@ Loom 的可复现多成员实验运行时，使用 C++17、PostgreSQL 16 与 lib
 
 ## 重跑首批实验
 
-在 Ubuntu 24.04 或 WSL2 Ubuntu 24.04 中以普通用户运行。需要 CMake 3.21+、Ninja、C++17 编译器、Python 3.10+、pkg-config、libpqxx 7.x（至少 7.8）与 PostgreSQL 16 的服务端和客户端工具。Ubuntu 对应软件包为 `cmake ninja-build g++ python3 pkg-config libpqxx-dev postgresql-16 postgresql-client-16`。
+在 Ubuntu 24.04 或 WSL2 Ubuntu 24.04 中以普通用户运行。需要 CMake 3.21+、Ninja、C++17 编译器、Python 3.10+、pkg-config、libpqxx 7.x（至少 7.8）与 PostgreSQL 16 的服务端和客户端工具。对照实验另需 nlohmann JSON 3.11+ 和 OpenSSL 3。Ubuntu 对应软件包为 `cmake ninja-build g++ python3 pkg-config libpqxx-dev postgresql-16 postgresql-client-16 nlohmann-json3-dev libssl-dev`。
 
 ```sh
 export PATH="/usr/lib/postgresql/16/bin:$PATH"
@@ -17,6 +17,12 @@ ls build/release/evidence
 ```
 
 测试会在私有临时目录中初始化集群，通过 Unix 套接字连接，结束时关闭并删除该集群。不会访问现有服务。故障用例会强制中断这个临时集群。两个预设均可从空构建目录运行，`debug` 用于逐步调试。
+
+## 对照实验和研究 SDK
+
+见 [EXP-01 使用说明与逐轮结果](docs/study.md)。`swarm-study` 从固定清单中选择一个种子并运行一种策略。默认不写导出文件。研究者可通过 [C++ 策略接口](include/loom/swarm/strategy.hpp) 替换分工算法。使用 `cmake --install build/release --prefix <目录>` 安装 SDK。
+
+只需信箱和动作账本时，使用 `cmake --preset release -B build/core -DLOOM_SWARM_STUDIES=OFF`，再执行 `cmake --build build/core`。这个配置不构建实验运行器，也不需要 JSON 库或 OpenSSL 开发包。
 
 ## 手动操作
 
@@ -53,7 +59,7 @@ ref=$("$lab" grant trial-1 B 1 m)
 
 `observe` 的最后两个参数是排他游标和页大小（1 至 64）。用返回的 `cursor` 接续，遇到空页停止。通知丢失可以从上个游标补读。正文仅由 `read` 返回，保留开头和结尾的空白。撤权后重读失败，重新授权后旧引用继续无效。重复撤销旧授权不会撤销新权限。
 
-本版使用新的实验模式。请在新的数据库运行，打开旧模式将报错，不自动覆盖旧实验。原始五份轨迹的摘要保留在[首批复验](docs/roundtrip.md)。另有 `observation.json` 和 `revocation.json`，分别核对分段补读与权限变化。
+本版使用新的实验模式。请在新的数据库运行，打开旧模式将报错，不自动覆盖旧实验。原始五份轨迹的摘要保留在[首批复验](docs/roundtrip.md)。另有 `observation.json` 和 `revocation.json`，分别核对分段补读与权限变化。0.4.0 的成员投影向本代原发方返回已接受的数值，`observation.json` 的摘要按同版比较。
 
 ## 控制虚拟时钟与调度
 

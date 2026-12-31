@@ -1,0 +1,69 @@
+{
+  "format": "loom-study-1",
+  "goal": "word-count-export",
+  "members": [
+    "A",
+    "B",
+    "C"
+  ],
+  "tools": {
+    "statistics": "ascii-words-1",
+    "export": "synthetic-file-1"
+  },
+  "visibility": "team-ids-digests-presence",
+  "budget": 10,
+  "export_ceiling": 6,
+  "documents": [
+    {
+      "id": "paper-a",
+      "text": "one two three",
+      "words": 3
+    },
+    {
+      "id": "paper-b",
+      "text": "文档\t二\n统计",
+      "words": 3
+    },
+    {
+      "id": "paper-c",
+      "text": "",
+      "words": 0
+    },
+    {
+      "id": "paper-d",
+      "text": "   gaps   in   text  ",
+      "words": 3
+    },
+    {
+      "id": "paper-e",
+      "text": "数字 123 四 5",
+      "words": 4
+    },
+    {
+      "id": "paper-f",
+      "text": "alpha\r\nbeta\u000bgamma\fdelta",
+      "words": 4
+    }
+  ],
+  "rounds": [
+    {
+      "seed": 7301,
+      "fault": "none"
+    },
+    {
+      "seed": 7302,
+      "fault": "pause",
+      "member": "B",
+      "from_ms": 1,
+      "until_ms": 4
+    },
+    {
+      "seed": 7303,
+      "fault": "lost-receipt"
+    },
+    {
+      "seed": 7304,
+      "fault": "deny-export"
+    }
+  ]
+}
