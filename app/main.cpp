@@ -38,8 +38,8 @@ std::string execute(int argc, char** argv) {
         Runtime::initialize();
         return "initialized";
     }
-    if (op == "create" && argc == 4) {
-        Runtime{}.create(argv[2], number(argv[3]));
+    if (op == "create" && (argc == 4 || argc == 5)) {
+        Runtime{}.create(argv[2], number(argv[3]), argc == 5 ? number(argv[4]) : 0);
         return "created";
     }
     if (op == "join" && argc == 5) {
@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
             std::cout << '\n';
         return std::cout ? 0 : 1;
     } catch (const std::invalid_argument&) {
-        std::cerr << "Usage: swarm-lab init | create RUN SEED | join RUN NAME ROLE | "
+        std::cerr << "Usage: swarm-lab init | create RUN SEED [BUDGET] | join RUN NAME ROLE | "
                      "rebuild RUN NAME GEN | submit RUN ID FROM GEN TO GEN [DUE_MS [DEADLINE_MS]] < file | "
                      "drain RUN LIMIT | advance RUN MS | cancel RUN ID | availability RUN NAME GEN STATE | close RUN | "
                      "deliver RUN ID | observe RUN NAME GEN AFTER LIMIT | grant RUN NAME GEN ID | "

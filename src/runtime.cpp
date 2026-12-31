@@ -37,10 +37,10 @@ void reply(pqxx::work& tx, const std::string& run, const std::string& id,
 
 } // namespace
 
-void Runtime::create(const std::string& run, std::int64_t seed) {
+void Runtime::create(const std::string& run, std::int64_t seed, std::int64_t budget) {
     check_text({run});
     pqxx::work tx{impl_->db};
-    tx.exec_params0("INSERT INTO loom_swarm.runs(run_id, seed) VALUES ($1, $2)", run, seed);
+    tx.exec_params0("INSERT INTO loom_swarm.runs(run_id, seed, budget) VALUES ($1,$2,$3)", run, seed, budget);
     record(tx, run, "created");
     tx.commit();
 }
@@ -66,6 +66,7 @@ std::int64_t Runtime::rebuild(const std::string& run, const Address& current) {
     )sql", run, current.name, current.generation);
     tx.exec_params0("DELETE FROM loom_swarm.artifact_access WHERE run_id=$1 AND reader=$2",
                     run, current.name);
+    cancel_pending(tx, run, current.name);
     record(tx, run, "rebuilt", current.name);
     tx.commit();
     return updated[0].as<std::int64_t>();

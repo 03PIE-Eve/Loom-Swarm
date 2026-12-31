@@ -77,6 +77,21 @@ printf 'one two' | "$lab" submit clock doc A 1 B 1 10 20
 
 测试另外保存 `availability.json`、`deadlines.json` 和 `shutdown.json`。并发竞争用例允许先后顺序变化，单独检查终态与计数，没有把非确定的竞态顺序写进固定样本。
 
+## 动作授权与预算
+
+可信控制端通过 [ActionLedger](include/loom/swarm/actions.hpp) 调用。运行创建时增加可选预算，例如 `swarm-lab create study 7301 10`。省略时为零。金额是实验约定的整数单位。成员只提出建议，不能接触提供方凭据或直接批准自己的建议。
+
+| 步骤 | 行为 |
+| --- | --- |
+| `propose` | 绑定运行内动作号、成员代次、提供方、范围、输入与费用上限。输入不超过 65536 个 UTF-8 字节。编号、提供方和范围沿用运行号的字符规则 |
+| `approve` | 完整比对后预留上限。重复批准不重复预留。预算不足保持待批，原权限不能扩大 |
+| `claim` | 返回正领取版本，零表示未领取。显式交接需要传入上一版本，只允许在尚未派发时交接 |
+| `execute` | 按动作号、领取版本和提供方复核后提交派发，再调用外部接口。此前可取消或撤回，之后由提供方判定结果 |
+| `reconcile` | 按原逻辑编号查询。只有回执和费用都明确才结算。未知时保留整笔预留和原因，禁止直接重发 |
+| `account` | 读取操作员账目。余额等于总额减去未结预留和已确认费用。未核实动作会阻止运行关闭 |
+
+提供方的短回执号限 1–128 位 ASCII 字母、数字、点、横线和下划线。逻辑调用号为 `运行号/动作号`，共用提供方时运行号必须唯一。示例提供方仅由测试目标构建。用 `ctest --preset release -R swarm.actions --verbose` 从两个独立数据库复验，在 `build/release/evidence` 读取 `permission.json`、`budget.json` 和 `uncertain.json`。授权前提、交接和中断规则见[动作账本决策](docs/adr/0004-action-ledger.md)。
+
 ## 仓库边界
 
 本仓维护研究运行时、实验运行器、研究 SDK 和基准策略。拟在 P3-08 通过独立的 Loom-Swarm-Adapter 插件接入业务服务。运行状态归研究侧所有，常规会话与历史仍由 Loom AI Session 管理。现阶段不提供桌面插件。

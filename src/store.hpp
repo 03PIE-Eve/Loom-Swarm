@@ -24,6 +24,13 @@ void check_text(std::initializer_list<std::string_view> values);
 /** @brief 同一运行先锁运行行，再读取相关成员和消息，避免在过期快照上判断。 */
 void lock_run(pqxx::work& tx, const std::string& run);
 
+/** @brief 将动作号和当次领取版本写入运行轨迹，事件不含动作输入。 */
+void action_event(pqxx::work& tx, const std::string& run, const std::string& id,
+                  const std::string& decision);
+
+/** @brief 在成员换代、退役或关闭时终止未派发的动作。空成员表示整个运行。 */
+void cancel_pending(pqxx::work& tx, const std::string& run, const std::string& member = {});
+
 /** @brief 按同一事务内的实际成员版本记录判定，返回本运行内的顺序号。 */
 std::int64_t record(pqxx::work& tx, const std::string& run, const std::string& outcome,
                     const std::string& actor = {}, const std::string& message = {},

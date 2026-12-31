@@ -44,8 +44,8 @@ public:
 
     /** @brief 显式安装或核对本仓模式，绝不清空或接管外部模式。 */
     static void initialize(const std::string& connection = {});
-    /** @brief 建立独立运行。运行号不能重用，种子仅作为实验输入。 */
-    void create(const std::string& run, std::int64_t seed);
+    /** @brief 建立独立运行。运行号不能重用，种子仅作为实验输入。预算使用整数单位，默认零。 */
+    void create(const std::string& run, std::int64_t seed, std::int64_t budget = 0);
     /** @brief 注册 coordinator 或 counter，初代为 1。 */
     void join(const std::string& run, const std::string& name, const std::string& role);
     /** @brief 只重建指定的当前代，保留已经提交的私有计数。 */
@@ -72,7 +72,7 @@ public:
     bool cancel(const std::string& run, const std::string& request);
     /** @brief 切换指定代次的 active、paused 或 retired 状态，退役不可逆。 */
     void set_availability(const std::string& run, const Address& member, const std::string& state);
-    /** @brief 取消所有在途消息、收回引用并关闭运行。重复关闭返回 false。 */
+    /** @brief 取消未派发工作并收回引用。已关闭时返回 false，外部动作待核实则拒绝关闭。 */
     bool close(const std::string& run);
 
     /** @brief 由可信控制端为请求的当前参与者授权。重复授权返回仍有效的引用号。 */
@@ -91,6 +91,7 @@ public:
     std::string report(const std::string& run);
 
 private:
+    friend class ActionLedger;
     /** @brief 仅实现单元持有数据库驱动和连接。 */
     struct Impl;
     std::unique_ptr<Impl> impl_;
