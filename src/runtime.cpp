@@ -1,48 +1,10 @@
 /** @file
  * @brief 用单条运行锁排序信箱变更。互不相关的运行不共享状态或进度游标。
  */
-#include <loom/swarm/runtime.hpp>
-
-#include "schema.hpp"
-
-#include <pqxx/pqxx>
-#include <initializer_list>
-#include <stdexcept>
-#include <string_view>
+#include "store.hpp"
 
 namespace loom::swarm {
 namespace {
-
-/** @brief 在交给 libpq 的文本参数前拒绝内嵌零字节，防止身份或正文被截断。 */
-void check_text(std::initializer_list<std::string_view> values) {
-    for (auto value : values) {
-        if (value.find('\0') != std::string_view::npos)
-            throw std::invalid_argument("NUL in text");
-    }
-}
-
-/** @brief 同一运行先锁运行行，再读取相关成员和消息，避免在过期快照上判断。 */
-void lock_run(pqxx::work& tx, const std::string& run) {
-    check_text({run});
-    tx.exec_params1("SELECT run_id FROM loom_swarm.runs WHERE run_id = $1 FOR UPDATE", run);
-}
-
-/** @brief 在本次状态事务内分配顺序号并保存判定。空成员和消息仅用于生命周期事件。 */
-void record(pqxx::work& tx, const std::string& run, const std::string& outcome,
-            const std::string& actor = {}, const std::string& message = {},
-            const std::string& attempt = {}) {
-    tx.exec_params1(R"sql(
-        WITH step AS (
-            UPDATE loom_swarm.runs SET cursor = cursor + 1 WHERE run_id = $1
-            RETURNING run_id, cursor
-        )
-        INSERT INTO loom_swarm.events(run_id, seq, outcome, actor, generation, revision, message, attempt)
-        SELECT s.run_id, s.cursor, $2, nullif($3,''), m.generation, m.revision, nullif($4,''),
-               nullif($5,'')::jsonb
-          FROM step s LEFT JOIN loom_swarm.members m ON m.run_id = s.run_id AND m.name = $3
-        RETURNING seq
-    )sql", run, outcome, actor, message, attempt);
-}
 
 /** @brief 以六种 ASCII 空白划分非空片段，统计规则不受进程区域设置影响。 */
 std::int64_t count_words(std::string_view text) {
@@ -72,36 +34,6 @@ void reply(pqxx::work& tx, const std::string& run, const std::string& id,
 
 } // namespace
 
-/** @brief 隐藏驱动类型，连接在最后一次事务对象销毁后随所属实例释放。 */
-struct Runtime::Impl {
-    pqxx::connection db;
-
-    /** @brief 固定客户端编码和受信的名称解析顺序。 */
-    explicit Impl(const std::string& connection) : db(connection) {
-        db.set_client_encoding("UTF8");
-        pqxx::nontransaction tx{db};
-        tx.exec0("SET search_path = pg_catalog, loom_swarm, pg_temp");
-    }
-};
-
-Runtime::Runtime(const std::string& connection) {
-    check_text({connection});
-    impl_ = std::make_unique<Impl>(connection);
-}
-
-Runtime::~Runtime() = default;
-
-void Runtime::initialize() {
-    pqxx::work tx{impl_->db};
-    // 只有建表需要跨运行互斥。未知同名模式直接报错，绝不删除重建。
-    tx.exec1("SELECT pg_advisory_xact_lock(843920, 1)");
-    if (!tx.exec1("SELECT to_regnamespace('loom_swarm') IS NOT NULL")[0].as<bool>())
-        tx.exec(detail::schema);
-    if (tx.exec1("SELECT version FROM loom_swarm.schema_version")[0].as<int>() != 1)
-        throw std::runtime_error("unexpected schema");
-    tx.commit();
-}
-
 void Runtime::create(const std::string& run, std::int64_t seed) {
     check_text({run});
     pqxx::work tx{impl_->db};
@@ -128,6 +60,8 @@ std::int64_t Runtime::rebuild(const std::string& run, const Address& current) {
         UPDATE loom_swarm.members SET generation = generation + 1, revision = revision + 1
         WHERE run_id = $1 AND name = $2 AND generation = $3 RETURNING generation
     )sql", run, current.name, current.generation);
+    tx.exec_params0("DELETE FROM loom_swarm.artifact_access WHERE run_id=$1 AND reader=$2",
+                    run, current.name);
     record(tx, run, "rebuilt", current.name);
     tx.commit();
     return updated[0].as<std::int64_t>();
