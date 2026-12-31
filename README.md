@@ -92,6 +92,10 @@ printf 'one two' | "$lab" submit clock doc A 1 B 1 10 20
 
 提供方的短回执号限 1–128 位 ASCII 字母、数字、点、横线和下划线。逻辑调用号为 `运行号/动作号`，共用提供方时运行号必须唯一。示例提供方仅由测试目标构建。用 `ctest --preset release -R swarm.actions --verbose` 从两个独立数据库复验，在 `build/release/evidence` 读取 `permission.json`、`budget.json` 和 `uncertain.json`。授权前提、交接和中断规则见[动作账本决策](docs/adr/0004-action-ledger.md)。
 
+## 故障恢复
+
+[中断矩阵](docs/recovery.md)记录状态提交、领取、外部调用、回执写入前后八个中断位置，另有派发标记和未知费用两个样本。用 `ctest --preset release -R swarm.recovery --verbose` 可单独复验。请特别核对 `external-before.json` 中保留的未决预留。
+
 ## 仓库边界
 
 本仓维护研究运行时、实验运行器、研究 SDK 和基准策略。拟在 P3-08 通过独立的 Loom-Swarm-Adapter 插件接入业务服务。运行状态归研究侧所有，常规会话与历史仍由 Loom AI Session 管理。现阶段不提供桌面插件。

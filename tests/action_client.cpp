@@ -4,6 +4,7 @@
 #include <loom/swarm/actions.hpp>
 #include <pqxx/pqxx>
 
+#include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
@@ -22,6 +23,9 @@ public:
 
     /** @brief 真实写入提供方库，再选择是否丢弃响应。 */
     std::optional<Receipt> invoke(const std::string& call, const Action& action) override {
+        // 中断只发生在测试进程内。两处均在控制端标记派发之后、回执提交之前。
+        if (mode_ == "before_effect")
+            std::_Exit(85);
         pqxx::connection db{"dbname=swarm_provider"};
         pqxx::work tx{db};
         const bool applied = mode_ != "declined";
@@ -30,6 +34,8 @@ public:
             VALUES ($1,$2,$3,$4,$5)
         )sql", call, action.scope, action.input, applied, applied ? 3 : 0);
         tx.commit();
+        if (mode_ == "after_effect")
+            std::_Exit(86);
         return lookup(call);
     }
 
