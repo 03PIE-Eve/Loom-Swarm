@@ -10,6 +10,11 @@ namespace loom::swarm::study {
 
 using Json = nlohmann::json;
 
+/// 合成导出工具的版本、调用范围和成功费用，执行和复算使用同一份定义。
+inline constexpr auto provider_name = "synthetic-file-1";
+inline constexpr auto export_scope = "statistics.export";
+inline constexpr std::int64_t export_fee = 3;
+
 /** @brief 交给执行端的固定配置，不包含文档或正确答案。 */
 struct Round {
     std::string run;

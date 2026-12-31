@@ -113,6 +113,14 @@ class Study(SwarmCase):
                     self.assertEqual("file-" + digest(content), account["receipt"])
                 else:
                     self.assertFalse(target.exists())
+                # 另取运行号重跑，只允许运行编号和其派生的逻辑调用号发生变化。
+                again = "repeat-" + run
+                repeated = self.run_once(again, policy, case["seed"], self.pg.path / again)
+                self.assertEqual(repeated["run"], again)
+                self.assertEqual(repeated["export"]["call_id"], again + "/export")
+                repeated["run"] = run
+                repeated["export"]["call_id"] = account["call_id"]
+                self.assertEqual(record, repeated)
                 self.save(run, record)
                 outputs.append(record)
             self.assertEqual(outputs[0]["output_digest"], outputs[1]["output_digest"])

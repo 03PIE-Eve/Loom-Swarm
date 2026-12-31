@@ -35,14 +35,16 @@ option(LOOM_SWARM_STUDIES "Build the deterministic research runner" ON)
 if(LOOM_SWARM_STUDIES)
     find_package(nlohmann_json 3.11 CONFIG REQUIRED)
     find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
-    add_library(loom_swarm_study STATIC src/strategy.cpp src/experiment.cpp src/live.cpp)
+    add_library(loom_swarm_study STATIC src/strategy.cpp src/experiment.cpp src/live.cpp src/replay.cpp)
     add_library(LoomSwarm::Study ALIAS loom_swarm_study)
     set_target_properties(loom_swarm_study PROPERTIES EXPORT_NAME Study)
     target_link_libraries(loom_swarm_study PUBLIC LoomSwarm::Runtime
         PRIVATE "$<BUILD_INTERFACE:nlohmann_json::nlohmann_json>" OpenSSL::Crypto)
     add_executable(swarm-study app/study.cpp)
     target_link_libraries(swarm-study PRIVATE LoomSwarm::Study)
-    list(APPEND swarm_targets loom_swarm_study swarm-study)
+    add_executable(swarm-replay app/replay.cpp)
+    target_link_libraries(swarm-replay PRIVATE LoomSwarm::Study)
+    list(APPEND swarm_targets loom_swarm_study swarm-study swarm-replay)
 endif()
 
 set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/LoomSwarm")
@@ -96,6 +98,12 @@ if(BUILD_TESTING)
                     "$<TARGET_FILE:swarm-lab>" "${CMAKE_CURRENT_BINARY_DIR}/evidence"
                     "${CMAKE_COMMAND}" "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_GENERATOR}"
                     "${CMAKE_CXX_FLAGS}" "${CMAKE_EXE_LINKER_FLAGS}" "${CMAKE_CXX_COMPILER}")
-        set_tests_properties(swarm.study swarm.consumer PROPERTIES TIMEOUT 120)
+        add_test(NAME swarm.replay
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/replay.py"
+                    "$<TARGET_FILE:swarm-lab>" "${CMAKE_CURRENT_BINARY_DIR}/evidence"
+                    "$<TARGET_FILE:swarm-replay>" "${CMAKE_CURRENT_SOURCE_DIR}/experiments/documents.json")
+        set_tests_properties(swarm.study PROPERTIES FIXTURES_SETUP study_records)
+        set_tests_properties(swarm.replay PROPERTIES FIXTURES_REQUIRED study_records)
+        set_tests_properties(swarm.study swarm.consumer swarm.replay PROPERTIES TIMEOUT 120)
     endif()
 endif()

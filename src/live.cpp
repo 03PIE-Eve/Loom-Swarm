@@ -21,12 +21,12 @@ public:
         : round_(round), result_(result), directory_(directory) {}
 
     /** @brief 绑定清单中的工具版本。 */
-    std::string name() const override { return "synthetic-file-1"; }
+    std::string name() const override { return study::provider_name; }
 
     /** @brief 新建目录并完整写入后才产生成功回执。丢失响应时保留实际文件。 */
     std::optional<Receipt> invoke(const std::string& call, const Action& action) override {
         ++calls;
-        if (call != round_.run + "/export" || action.scope != "statistics.export" ||
+        if (call != round_.run + "/export" || action.scope != study::export_scope ||
             action.input != result_ || directory_.empty() || round_.fault == "deny-export")
             return Receipt{call, "denied", false, 0};
         if (!std::filesystem::create_directory(directory_))
@@ -53,7 +53,7 @@ public:
         if (!file.read(read.data(), static_cast<std::streamsize>(read.size())) ||
             file.peek() != std::char_traits<char>::eof() || file.bad() || read != result_)
             return std::nullopt;
-        return Receipt{call, "file-" + study::digest(read), true, 3};
+        return Receipt{call, "file-" + study::digest(read), true, study::export_fee};
     }
 
     /// 实际进入提供方的次数，查询不计入执行次数。
@@ -127,7 +127,7 @@ public:
         ActionLedger ledger{runtime_};
         Export provider{r, result, target_};
         const Action action{"export", {r.members.front(), 1}, provider.name(),
-                            "statistics.export", result, r.ceiling};
+                            study::export_scope, result, r.ceiling};
         if (ledger.propose(run_, action) != "proposed")
             throw std::runtime_error("export unavailable");
         bool recovered = false;

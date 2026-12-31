@@ -45,7 +45,7 @@ std::int64_t quantity(const Json& input) {
 Round parse(const Json& spec, std::int64_t seed, const std::string& run, Json& scenario) {
     if (spec.at("format") != "loom-study-1" || spec.at("goal") != "word-count-export" ||
         spec.at("visibility") != "team-ids-digests-presence" ||
-        spec.at("tools") != Json{{"statistics", "ascii-words-1"}, {"export", "synthetic-file-1"}} ||
+        spec.at("tools") != Json{{"statistics", "ascii-words-1"}, {"export", provider_name}} ||
         !spec.at("rounds").is_array() || !spec.at("documents").is_array())
         throw std::invalid_argument("unsupported experiment");
     Round r{identifier(run), seed, spec.at("members").get<std::vector<std::string>>(),
@@ -53,7 +53,7 @@ Round parse(const Json& spec, std::int64_t seed, const std::string& run, Json& s
     std::set<std::string> names;
     for (const auto& name : r.members)
         names.insert(identifier(name));
-    if (names.size() != r.members.size() || names.size() != 3 || r.ceiling < 3 ||
+    if (names.size() != r.members.size() || names.size() != 3 || r.ceiling < export_fee ||
         r.ceiling > r.budget || spec.at("documents").empty() || spec.at("documents").size() > 16)
         throw std::invalid_argument("invalid study dimensions");
     std::set<std::int64_t> seen;
