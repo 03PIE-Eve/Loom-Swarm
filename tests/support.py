@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import time
 import unittest
 
 from cluster import isolated
@@ -71,3 +72,42 @@ class SwarmCase(unittest.TestCase):
         """在构建目录写入可由独立运行复算的轨迹，排除临时路径和时钟。"""
         (EVIDENCE / (name + ".json")).write_text(
             json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+
+    def cut_before_commit(self, run, outcome, command):
+        """让目标事件对应的事务停在延迟约束，再强制停止本用例的私有集群。"""
+        for word in (run, outcome):
+            self.assertRegex(word, r"^[a-z0-9_-]+$")
+        self.pg.sql(f"""
+            CREATE OR REPLACE FUNCTION public.test_cut() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN PERFORM pg_sleep(60); RETURN NEW; END $$;
+            CREATE CONSTRAINT TRIGGER before_commit AFTER INSERT ON loom_swarm.events
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+            WHEN (NEW.run_id = '{run}' AND NEW.outcome = '{outcome}')
+            EXECUTE FUNCTION public.test_cut()
+        """)
+        with subprocess.Popen(command, env=self.pg.env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as worker:
+            deadline = time.monotonic() + 10
+            while worker.poll() is None and time.monotonic() < deadline:
+                waiting = self.pg.sql("""
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE application_name='swarm-lab' AND wait_event='PgSleep'
+                    AND query LIKE 'COMMIT%'
+                """)
+                if waiting == "1":
+                    break
+                time.sleep(0.02)
+            else:
+                worker.kill()
+                self.fail("未到达提交前的延迟约束")
+            self.pg.stop("immediate")
+            stdout, _ = worker.communicate(timeout=12)
+            self.assertNotEqual(worker.returncode, 0)
+            self.assertEqual(stdout, b"")
+        self.pg.start()
+        self.pg.sql("DROP TRIGGER before_commit ON loom_swarm.events")
+
+    def restart_server(self):
+        """确认操作已返回后立即断开集群，在同一数据目录重放日志。"""
+        self.pg.stop("immediate")
+        self.pg.start()

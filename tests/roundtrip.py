@@ -3,7 +3,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sys
-import time
 import unittest
 
 from support import APP, SEED, TEXT, SwarmCase, digest
@@ -99,40 +98,11 @@ class Roundtrip(SwarmCase):
         self.start(run)
         self.send(run)
         initial = self.report(run)
-        self.pg.sql("""
-            CREATE FUNCTION public.test_cut() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN PERFORM pg_sleep(60); RETURN NEW; END $$;
-            CREATE CONSTRAINT TRIGGER before_commit AFTER INSERT ON loom_swarm.events
-            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-            WHEN (NEW.run_id = 'restart' AND NEW.outcome = 'counted')
-            EXECUTE FUNCTION public.test_cut()
-        """)
-        with subprocess.Popen([APP, "deliver", run, "m"], env=self.pg.env,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as worker:
-            deadline = time.monotonic() + 10
-            while worker.poll() is None and time.monotonic() < deadline:
-                waiting = self.pg.sql("""
-                    SELECT count(*) FROM pg_stat_activity
-                    WHERE application_name='swarm-lab' AND wait_event='PgSleep'
-                    AND query LIKE 'COMMIT%'
-                """)
-                if waiting == "1":
-                    break
-                time.sleep(0.02)
-            else:
-                worker.kill()
-                self.fail("未到达提交前的延迟约束")
-            self.pg.stop("immediate")
-            stdout, _ = worker.communicate(timeout=12)
-            self.assertNotEqual(worker.returncode, 0)
-            self.assertEqual(stdout, b"")
-        self.pg.start()
+        self.cut_before_commit(run, "counted", [APP, "deliver", run, "m"])
         rollback = self.report(run)
         self.assertEqual(rollback, initial)
-        self.pg.sql("DROP TRIGGER before_commit ON loom_swarm.events")
         self.assertEqual(self.step("deliver", run, "m"), "counted")
-        self.pg.stop("immediate")
-        self.pg.start()
+        self.restart_server()
         committed = self.report(run)
         self.assertEqual([m["handled"] for m in committed["members"]], [0, 1])
         self.assertEqual([m["state"] for m in committed["messages"]], ["consumed", "ready"])

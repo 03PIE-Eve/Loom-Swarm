@@ -41,7 +41,7 @@ endforeach()
 
 if(BUILD_TESTING)
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
-    foreach(suite roundtrip observation scheduler actions)
+    foreach(suite roundtrip observation scheduler actions recovery)
         add_test(NAME swarm.${suite}
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/${suite}.py"
                     "$<TARGET_FILE:swarm-lab>" "${CMAKE_CURRENT_BINARY_DIR}/evidence"
