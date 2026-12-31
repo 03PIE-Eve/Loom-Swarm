@@ -1,6 +1,6 @@
 -- 独立研究库的首版模式。运行号必须进入每个成员、消息和事件的关联键。
 CREATE SCHEMA loom_swarm;
-CREATE VIEW loom_swarm.schema_version AS SELECT 1 AS version;
+CREATE VIEW loom_swarm.schema_version AS SELECT 2 AS version;
 
 CREATE TABLE loom_swarm.runs (
     run_id text PRIMARY KEY CHECK (run_id COLLATE "C" ~ '^[[:alnum:]_.-]{1,64}$'),
@@ -60,6 +60,20 @@ CREATE TABLE loom_swarm.events (
     PRIMARY KEY (run_id, seq),
     FOREIGN KEY (run_id, actor) REFERENCES loom_swarm.members,
     FOREIGN KEY (run_id, message) REFERENCES loom_swarm.messages
+);
+
+-- 引用使用当前授权的事件号。撤销不删除历史事件，重授时取得另一引用号。
+CREATE TABLE loom_swarm.artifact_access (
+    run_id text NOT NULL,
+    request text NOT NULL,
+    reader text NOT NULL,
+    generation bigint NOT NULL,
+    reference bigint NOT NULL,
+    PRIMARY KEY (run_id, request, reader),
+    FOREIGN KEY (run_id, request) REFERENCES loom_swarm.messages,
+    FOREIGN KEY (run_id, reader) REFERENCES loom_swarm.members,
+    FOREIGN KEY (run_id, reference) REFERENCES loom_swarm.events,
+    UNIQUE (run_id, reference)
 );
 
 -- 原文不会进入操作员报告。请求按 UTF-8 字节取摘要，结果按「词数/字节数」取摘要。

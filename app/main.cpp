@@ -35,7 +35,7 @@ std::string execute(int argc, char** argv) {
     const std::string_view op = argc > 1 ? argv[1] : "";
     using loom::swarm::Runtime;
     if (op == "init" && argc == 2) {
-        Runtime{}.initialize();
+        Runtime::initialize();
         return "initialized";
     }
     if (op == "create" && argc == 4) {
@@ -53,6 +53,16 @@ std::string execute(int argc, char** argv) {
                                 {argv[6], number(argv[7])}, document());
     if (op == "deliver" && argc == 4)
         return Runtime{}.deliver(argv[2], argv[3]);
+    if (op == "observe" && argc == 7)
+        return Runtime{}.observe(argv[2], {argv[3], number(argv[4])}, number(argv[5]),
+                                 number(argv[6]));
+    if (op == "grant" && argc == 6)
+        return std::to_string(Runtime{}.grant(argv[2], {argv[3], number(argv[4])}, argv[5]));
+    if (op == "revoke" && argc == 7)
+        return Runtime{}.revoke(argv[2], {argv[3], number(argv[4])}, argv[5], number(argv[6]))
+                   ? "revoked" : "unchanged";
+    if (op == "read" && argc == 7)
+        return Runtime{}.read(argv[2], {argv[3], number(argv[4])}, argv[5], number(argv[6]));
     if (op == "report" && argc == 3)
         return Runtime{}.report(argv[2]);
     throw std::invalid_argument("command");
@@ -60,15 +70,18 @@ std::string execute(int argc, char** argv) {
 
 } // namespace
 
-/** @brief 成功输出一行判定或报告，失败时不打印可能带原文和连接参数的驱动异常。 */
+/** @brief 读取原文保留原始边界，其他操作输出一行判定或报告，失败时不打印可能带原文和连接参数的驱动异常。 */
 int main(int argc, char** argv) {
     try {
-        std::cout << execute(argc, argv) << '\n';
+        std::cout << execute(argc, argv);
+        if (std::string_view{argv[1]} != "read")
+            std::cout << '\n';
         return std::cout ? 0 : 1;
     } catch (const std::invalid_argument&) {
         std::cerr << "Usage: swarm-lab init | create RUN SEED | join RUN NAME ROLE | "
                      "rebuild RUN NAME GEN | submit RUN ID FROM GEN TO GEN < file | "
-                     "deliver RUN ID | report RUN\n";
+                     "deliver RUN ID | observe RUN NAME GEN AFTER LIMIT | grant RUN NAME GEN ID | "
+                     "read/revoke RUN NAME GEN ID REF | report RUN\n";
         return 2;
     } catch (const std::exception&) {
         std::cerr << "Operation failed. Check PostgreSQL, schema and identifiers. "
