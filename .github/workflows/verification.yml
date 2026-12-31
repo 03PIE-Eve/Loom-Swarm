@@ -1,0 +1,44 @@
+name: PostgreSQL verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install build tools and PostgreSQL 16
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y cmake g++ ninja-build pkg-config \
+            libpqxx-dev postgresql-16 postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Run both presets against private clusters
+        run: |
+          set -euo pipefail
+          postgres --version
+          pkg-config --modversion libpqxx
+          python3 --version
+          for preset in debug release; do
+            cmake --preset "$preset"
+            cmake --build --preset "$preset" --parallel 2
+            ctest --preset "$preset" --verbose
+          done
+          diff -ru build/debug/evidence build/release/evidence
+          (cd build/release/evidence && sha256sum *.json)
+      - name: Save reproducible traces
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: swarm-postgresql-evidence
+          path: build/release/evidence/*.json
+          if-no-files-found: error
